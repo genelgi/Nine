@@ -127,6 +127,31 @@ input{font:inherit}
 .sempty{padding:14px;color:var(--muted);font-size:14px;line-height:1.45}
 .scap{font-size:12px;color:var(--faint);margin:-4px 2px 16px}
 
+.cell.cl{cursor:pointer}
+.cell.cl.zero{background:var(--panel);border-color:color-mix(in srgb,var(--c) 45%,transparent)}
+.pills{position:absolute;top:4px;left:4px;display:flex;gap:0}
+.pill{width:30px;height:30px;display:grid;place-items:center}
+.pill i{display:block;width:18px;height:18px;border-radius:5px;border:1.5px solid color-mix(in srgb,var(--c) 75%,transparent)}
+.pill.on i{background:var(--c);border-color:var(--c)}
+.cell .chk{position:absolute;bottom:10px;right:10px;width:22px;height:22px;border-radius:50%;background:var(--c);color:#131418;display:grid;place-items:center}
+.cell .chk svg{width:13px;height:13px}
+.cell .badge{position:absolute;top:7px;right:11px;font-size:20px;font-weight:750;font-variant-numeric:tabular-nums}
+.stepper{display:flex;align-items:center;justify-content:center;gap:26px;margin:4px 0 22px}
+.stepper button{width:56px;height:56px;border-radius:16px;background:var(--panel2);font-size:28px;font-weight:500}
+.stepper button:active{filter:brightness(1.3)}
+.stepper b{font-size:44px;font-weight:750;min-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+.bigpills{display:flex;gap:12px;margin:4px 0 22px}
+.bigpill{flex:1;height:64px;border-radius:16px;font-size:20px;font-weight:700;border:1.5px solid color-mix(in srgb,var(--c) 60%,transparent);background:var(--panel2)}
+.bigpill.on{background:var(--c);color:#131418;border-color:var(--c)}
+.seg{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.seg button{padding:9px 14px;border-radius:11px;background:var(--panel2);font-size:14px;font-weight:600;color:var(--muted)}
+.seg button.sel{background:#EEEEF2;color:#131418}
+.slotgrid{display:grid;grid-template-columns:repeat(3,38px);gap:6px;margin-bottom:8px}
+.slotgrid button{height:38px;border-radius:9px;background:var(--panel2);border:1.5px solid transparent;font-size:12px;color:var(--faint)}
+.slotgrid button.sel{border-color:#EEEEF2;color:var(--text)}
+.hint{font-size:12px;color:var(--faint);margin:0 2px 18px;line-height:1.45}
+.hidden{display:none}
+
 /* sheet */
 .overlay{position:fixed;top:0;left:0;right:0;bottom:calc(-1 * var(--gap,0px));background:rgba(0,0,0,.55);z-index:10;opacity:0;transition:opacity .18s}
 .overlay.show{opacity:1}
@@ -174,7 +199,8 @@ const KEY = 'dokuz-data-v1';
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const DAYS_SHORT = ['Mo','Tu','We','Th','Fr','Sa','Su'];
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-const PALETTE = ['#4C8DFF','#FF8A3D','#A57BFF','#FF5FA8','#3CCF7A','#FFD23F','#FF4D4D','#2EC4C4','#B8E05A','#6FD3FF','#D9A56B','#E6E6EC'];
+const PALETTE = ['#4C8DFF','#FF8A3D','#A57BFF','#FF5FA8','#3CCF7A','#FFD23F','#FF4D4D','#2EC4C4','#B8E05A','#6FD3FF','#D9A56B','#6E717B',
+  '#56708F','#76699A','#8C6178','#5E8270','#8A7A56','#8C5F5F'];
 
 function defaults(){
   const cats = [
@@ -199,6 +225,9 @@ function save(){
 }
 let db = load();
 if(!Array.isArray(db.rank)) db.rank=[];
+if(!db.vals||typeof db.vals!=='object') db.vals={};
+for(const c of db.cats) if(String(c.color).toUpperCase()==='#E6E6EC') c.color='#6E717B';
+save();
 if(!localStorage.getItem(KEY)) save();
 try{navigator.storage && navigator.storage.persist && navigator.storage.persist()}catch(e){}
 
@@ -227,6 +256,46 @@ function setCells(k,cells){
   if(cells.some(Boolean)) db.days[k]=cells; else delete db.days[k];
   save();
 }
+/* counters & checklists */
+const vk=(k,id)=>k+'|'+id;
+const getVal=(k,id)=>db.vals[vk(k,id)]||0;
+function setVal(k,id,v){ if(v) db.vals[vk(k,id)]=v; else delete db.vals[vk(k,id)]; }
+const popc=m=>{let c=0; while(m){c+=m&1; m>>=1} return c};
+const isCL=a=>!!a&&a.kind==='check';
+const isCT=a=>!!a&&a.kind==='count';
+const itemsOf=a=>a.items||3;
+const isAuto=(a,k)=>isCL(a)&&a.slot!=null&&a.since&&k>=a.since;
+/* stored cells plus daily checklist boxes that are not stored yet */
+function viewCells(k){
+  const cells=cellsOf(k), virt=new Set();
+  for(const a of db.acts){
+    if(!isAuto(a,k)||cells.includes(a.id)) continue;
+    let i=cells[a.slot]?cells.indexOf(null):a.slot;
+    if(i<0) continue;
+    cells[i]=a.id; virt.add(a.id);
+  }
+  return {cells,virt};
+}
+/* color for a calendar dot, or null */
+function dotColor(k,id){
+  const a=actById(id); if(!a) return null;
+  const c=catById(a.cat), col=c?c.color:'#888';
+  if(!isCL(a)) return col;
+  const n=popc(getVal(k,id)); if(!n) return null;
+  const pct=Math.round(30+70*Math.min(n,itemsOf(a))/itemsOf(a));
+  return pct>=100?col:`color-mix(in srgb, ${col} ${pct}%, #2c2e35)`;
+}
+const counts=(k,id)=>{const a=actById(id); return !isCL(a)||getVal(k,id)>0};
+function toggleItem(k,id,bit,i){
+  const a=actById(id); let m=getVal(k,id)^(1<<bit);
+  setVal(k,id,m);
+  const cells=cellsOf(k);
+  if(m && !cells.includes(id)){ cells[i]=id; }
+  if(!m && cells.includes(id) && isAuto(a,k)){ cells[cells.indexOf(id)]=null; }
+  setCells(k,cells);
+}
+const icChk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
 function usageCount(actId){let n=0; for(const k in db.days) if(db.days[k].includes(actId)) n++; return n}
 let toastT;
 function toast(msg){const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2200)}
@@ -260,31 +329,47 @@ function renderDay(){
     const txt = diff===-1?'Yesterday':diff===1?'Tomorrow':diff<0?`${-diff} days ago`:`In ${diff} days`;
     rel=`${txt}&nbsp;&nbsp;<button class="linkbtn" data-act="today">Back to today</button>`;
   }
-  const cells=cellsOf(ui.date);
+  const {cells}=viewCells(ui.date);
   let h=`<div class="dayhead">
     <button class="nav" data-act="prev" aria-label="Previous day">${chevL}</button>
     <div class="dtitle"><div class="dname">${DAYS[wd(d)]}</div><div class="dsub">${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}</div></div>
     <button class="nav" data-act="next" aria-label="Next day">${chevR}</button>
   </div><div class="rel">${rel}</div><div class="grid9" id="grid9">`;
   cells.forEach((id,i)=>{
-    if(id){
-      const a=actById(id), c=catById(a.cat);
-      h+=`<button class="cell filled" data-act="cell" data-i="${i}" style="--c:${c?c.color:'#888'}"><span class="sw"></span><span class="nm">${esc(a.name)}</span><span class="ct">${esc(c?c.name:'')}</span></button>`;
+    if(id && isCL(actById(id))){
+      const a=actById(id), c=catById(a.cat), m=getVal(ui.date,id), n=itemsOf(a), done=popc(m)>=n;
+      let pills='';
+      for(let j=0;j<n;j++) pills+=`<button class="pill${m&(1<<j)?' on':''}" data-act="pill" data-id="${id}" data-b="${j}" data-i="${i}" aria-label="${esc(a.name)} ${j+1}"><i></i></button>`;
+      h+=`<div class="cell cl${m?' filled':' zero'}" role="button" tabindex="0" data-act="cell" data-i="${i}" style="--c:${c?c.color:'#888'}"><span class="pills">${pills}</span>${done?`<span class="chk">${icChk}</span>`:''}<span class="nm">${esc(a.name)}</span><span class="ct">${popc(m)} / ${n}</span></div>`;
+    } else if(id){
+      const a=actById(id), c=catById(a.cat), cv=isCT(a)?Math.max(1,getVal(ui.date,id)):0;
+      h+=`<button class="cell filled" data-act="cell" data-i="${i}" style="--c:${c?c.color:'#888'}"><span class="sw"></span>${cv?`<span class="badge">${cv}</span>`:''}<span class="nm">${esc(a.name)}</span><span class="ct">${esc(c?c.name:'')}</span></button>`;
     } else h+=`<button class="cell" data-act="cell" data-i="${i}" aria-label="Empty box"><span class="plus">+</span></button>`;
   });
   h+='</div>';
-  const n=cells.filter(Boolean).length;
+  const n=cellsOf(ui.date).filter(Boolean).length;
   h+=`<div class="daycount">${n?`${n} / 9`:'Tap a box to add an activity'}</div>`;
   return h;
 }
 
-function openPicker(i){
-  const cells=cellsOf(ui.date), cur=cells[i], used=new Set(cells.filter(Boolean));
+function openPicker(i,keep){
+  const k=ui.date, {cells}=viewCells(k), cur=cells[i], used=new Set(cells.filter(Boolean));
   let h='';
-  if(cur){
-    const a=actById(cur);
-    h+=`<div class="sh-title">${esc(a.name)}</div>
-        <div class="btnrow" style="margin-bottom:20px"><button class="btn danger" data-act="clear" data-i="${i}">Clear box</button></div>
+  const a=cur&&actById(cur);
+  if(a && isCL(a)){
+    const c=catById(a.cat), m=getVal(k,cur), n=itemsOf(a);
+    h+=`<div class="sh-title">${esc(a.name)}</div><div class="bigpills" style="--c:${c?c.color:'#888'}">`;
+    for(let j=0;j<n;j++) h+=`<button class="bigpill${m&(1<<j)?' on':''}" data-act="spill" data-id="${cur}" data-b="${j}" data-i="${i}">${j+1}</button>`;
+    h+=`</div><div class="btnrow"><button class="btn primary" data-act="close">Done</button>${isAuto(a,k)?'':`<button class="btn danger" data-act="clear" data-i="${i}">Clear box</button>`}</div>`;
+    openSheet(h,keep); return;
+  }
+  if(a){
+    h+=`<div class="sh-title">${esc(a.name)}</div>`;
+    if(isCT(a)){
+      const v=Math.max(1,getVal(k,cur));
+      h+=`<div class="stepper"><button data-act="step" data-d="-1" data-id="${cur}" data-i="${i}" aria-label="Decrease"${v<=1?' disabled style="opacity:.35"':''}>−</button><b>${v}</b><button data-act="step" data-d="1" data-id="${cur}" data-i="${i}" aria-label="Increase">+</button></div>`;
+    }
+    h+=`<div class="btnrow" style="margin-bottom:20px"><button class="btn danger" data-act="clear" data-i="${i}">Clear box</button></div>
         <div class="lbl">Replace with</div>`;
   } else h+=`<div class="sh-title">What did you do?</div>`;
   let any=false;
@@ -299,7 +384,7 @@ function openPicker(i){
   if(!any) h+= db.acts.length
     ? `<div class="empty">Every activity on your list is already in this day.</div>`
     : `<div class="empty">Your list is empty. Add activities in the List tab first.</div>`;
-  openSheet(h);
+  openSheet(h,keep);
 }
 
 /* ---------- calendar ---------- */
@@ -326,7 +411,7 @@ function renderCal(){
       const cls=k===tk?'today':(d<t?'past':'future');
       const cells=cellsOf(k);
       h+=`<button class="day ${cls}${d.getDate()===1?' first':''}" data-act="goday" data-k="${k}" aria-label="${MONTHS[d.getMonth()]} ${d.getDate()}">`;
-      for(const id of cells){const col=id&&colorOf(id); h+= col?`<span class="d" style="background:${col}"></span>`:'<span class="d"></span>';}
+      for(const id of cells){const col=id&&dotColor(k,id); h+= col?`<span class="d" style="background:${col}"></span>`:'<span class="d"></span>';}
       h+='</button>';
     }
     h+='</div>';
@@ -345,7 +430,7 @@ function renderStats(){
   for(const k in db.days){
     const d=parseKey(k);
     const w=d>=ws&&d<we, m=d.getFullYear()===t.getFullYear()&&d.getMonth()===t.getMonth();
-    for(const id of db.days[k]){ if(!id) continue;
+    for(const id of db.days[k]){ if(!id||!counts(k,id)) continue;
       const c=cnt[id]||(cnt[id]={w:0,m:0,a:0}); c.a++; if(w)c.w++; if(m)c.m++; }
   }
   db.rank=db.rank.filter(id=>actById(id));
@@ -379,13 +464,13 @@ function renderStats(){
 
 /* ---------- list ---------- */
 function renderList(){
-  const counts={};
-  for(const k in db.days) for(const id of db.days[k]) if(id) counts[id]=(counts[id]||0)+1;
+  const cnts={};
+  for(const k in db.days) for(const id of db.days[k]) if(id&&counts(k,id)) cnts[id]=(cnts[id]||0)+1;
   let h=`<h1 class="vtitle">List</h1>`;
   for(const c of db.cats){
     const acts=db.acts.filter(a=>a.cat===c.id);
     h+=`<div class="cat"><button class="cathead" data-act="editcat" data-id="${c.id}"><i style="background:${c.color}"></i><b>${esc(c.name)}</b><small>Edit</small></button><div class="acts">`;
-    for(const a of acts) h+=`<button class="act" data-act="editact" data-id="${a.id}">${esc(a.name)}<span class="cnt">${counts[a.id]?counts[a.id]+(counts[a.id]===1?' day':' days'):''}</span></button>`;
+    for(const a of acts) h+=`<button class="act" data-act="editact" data-id="${a.id}">${esc(a.name)}<span class="cnt">${cnts[a.id]?cnts[a.id]+(cnts[a.id]===1?' day':' days'):''}</span></button>`;
     h+=`<button class="act add" data-act="newact" data-cat="${c.id}">+ Add activity</button></div></div>`;
   }
   h+=`<button class="btn wide" data-act="newcat">+ Add category</button>
@@ -403,7 +488,21 @@ function actSheet(actId,presetCat){
     <div class="lbl">Name</div><input class="field" id="f-name" value="${a?esc(a.name):''}" placeholder="e.g. Running" autocomplete="off">
     <div class="lbl">Category</div><div class="chips" id="f-cats" style="margin-bottom:22px">`;
   for(const c of db.cats) h+=`<button class="chip${c.id===sel?' sel':''}" style="--c:${c.color}" data-act="selcat" data-id="${c.id}">${esc(c.name)}</button>`;
-  h+=`</div><div class="btnrow"><button class="btn primary" data-act="saveact" data-id="${a?a.id:''}">Save</button>`;
+  const kind=a&&a.kind||'simple', items=a&&a.items||3, slot=a&&a.slot!=null?a.slot:null;
+  h+=`</div><div class="lbl">Type</div><div class="seg" id="f-kind">
+      <button data-act="selkind" data-k="simple" class="${kind==='simple'?'sel':''}">Simple</button>
+      <button data-act="selkind" data-k="count" class="${kind==='count'?'sel':''}">Counter</button>
+      <button data-act="selkind" data-k="check" class="${kind==='check'?'sel':''}">Checklist</button></div>
+    <p class="hint ${kind==='count'?'':'hidden'}" id="f-counthint">Tap the box in a day to count up or down. The calendar still shows just the color.</p>
+    <div id="f-check" class="${kind==='check'?'':'hidden'}">
+      <div class="lbl">Items</div>
+      <div class="seg" id="f-items">${[2,3,4,5].map(n=>`<button data-act="selitems" data-n="${n}" class="${n===items?'sel':''}">${n}</button>`).join('')}</div>
+      <div class="lbl">Show every day in box</div>
+      <div class="slotgrid" id="f-slot">${[0,1,2,3,4,5,6,7,8].map(j=>`<button data-act="selslot" data-s="${j}" class="${j===slot?'sel':''}">${j+1}</button>`).join('')}</div>
+      <div class="seg" style="margin-bottom:8px"><button data-act="selslot" data-s="" id="f-slotoff" class="${slot===null?'sel':''}">Don’t show automatically</button></div>
+      <p class="hint">Each box in the day stands for the same item every time. The calendar dot gets brighter as you check more items.</p>
+    </div>
+    <div class="btnrow"><button class="btn primary" data-act="saveact" data-id="${a?a.id:''}">Save</button>`;
   if(a) h+=`<button class="btn danger" data-act="delact" data-id="${a.id}">Delete</button>`;
   h+=`<button class="btn" data-act="close">Cancel</button></div>`;
   openSheet(h);
@@ -427,7 +526,8 @@ function catSheet(catId){
 
 /* ---------- sheet ---------- */
 let sheetEl=null, overlayEl=null;
-function openSheet(html){
+function openSheet(html,keep){
+  if(keep && sheetEl){ sheetEl.querySelector('.inner').innerHTML=`<div class="grab"></div>${html}`; return }
   closeSheet(true);
   overlayEl=document.createElement('div'); overlayEl.className='overlay'; overlayEl.dataset.act='close';
   sheetEl=document.createElement('div'); sheetEl.className='sheet';
@@ -446,13 +546,16 @@ function closeSheet(instant){
 /* ---------- csv ---------- */
 function csvCell(s){s=String(s??''); return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
 function exportCSV(){
-  const rows=[['date','weekday','box','activity','category']];
+  const rows=[['date','weekday','box','activity','category','count','items']];
   for(const k of Object.keys(db.days).sort()){
     const d=parseKey(k);
     db.days[k].forEach((id,i)=>{
       const a=id&&actById(id); if(!a) return;
       const c=catById(a.cat);
-      rows.push([k,DAYS[wd(d)],i+1,a.name,c?c.name:'']);
+      let cnt='', items='';
+      if(isCT(a)) cnt=Math.max(1,getVal(k,id));
+      if(isCL(a)){ const m=getVal(k,id); cnt=popc(m); items=[...Array(itemsOf(a)).keys()].filter(j=>m&(1<<j)).map(j=>j+1).join(' '); }
+      rows.push([k,DAYS[wd(d)],i+1,a.name,c?c.name:'',cnt,items]);
     });
   }
   if(rows.length===1){toast('Nothing to export yet.'); return}
@@ -487,7 +590,7 @@ function importCSV(text){
   if(!rows.length){toast('The file looks empty.'); return}
   const head=rows[0].map(s=>s.trim().toLowerCase());
   const col=(...n)=>head.findIndex(h=>n.includes(h));
-  let iD=col('date','tarih'), iS=col('box','kutu'), iA=col('activity','aktivite'), iC=col('category','tur');
+  let iD=col('date','tarih'), iS=col('box','kutu'), iA=col('activity','aktivite'), iC=col('category','tur'), iN=col('count'), iI=col('items');
   let body=rows.slice(1);
   if(iD<0||iS<0||iA<0){toast('Unrecognized file. Choose a CSV exported from this app.'); return}
   let added=0, skipped=0;
@@ -509,6 +612,9 @@ function importCSV(text){
     if(cells.includes(act.id)){skipped++; continue}
     if(cells[slot]){skipped++; continue}
     cells[slot]=act.id; db.days[k]=cells; added++;
+    const cv=iN>=0?parseInt(r[iN],10):NaN, iv=iI>=0?(r[iI]||'').trim():'';
+    if(iv){ let m=0; for(const t of iv.split(/\s+/)){const j=parseInt(t,10)-1; if(j>=0&&j<8) m|=1<<j} if(m){setVal(k,act.id,m); if(!act.kind){act.kind='check'; act.items=Math.max(3,...iv.split(/\s+/).map(Number))}} }
+    else if(cv>0 && act.kind!=='check'){ setVal(k,act.id,cv); if(cv>1&&!act.kind) act.kind='count'; }
   }
   save(); render();
   toast(`${added} entries added${skipped?`, ${skipped} skipped`:''}`);
@@ -531,8 +637,17 @@ document.addEventListener('click',e=>{
     case 'next': ui.date=keyOf(addDays(parseKey(ui.date),1)); render(); break;
     case 'today': ui.date=todayKey(); render(); break;
     case 'cell': openPicker(+el.dataset.i); break;
-    case 'pick': { const c=cellsOf(ui.date); c[+el.dataset.i]=el.dataset.id; setCells(ui.date,c); closeSheet(); render(); break; }
-    case 'clear': { const c=cellsOf(ui.date); c[+el.dataset.i]=null; setCells(ui.date,c); closeSheet(); render(); break; }
+    case 'pick': { const c=cellsOf(ui.date), i=+el.dataset.i, old=c[i]; if(old) setVal(ui.date,old,0);
+      c[i]=el.dataset.id; if(isCT(actById(el.dataset.id))) setVal(ui.date,el.dataset.id,1);
+      setCells(ui.date,c); closeSheet(); render(); break; }
+    case 'clear': { const c=cellsOf(ui.date), i=+el.dataset.i; if(c[i]) setVal(ui.date,c[i],0); c[i]=null; setCells(ui.date,c); closeSheet(); render(); break; }
+    case 'pill': e.stopPropagation(); toggleItem(ui.date,el.dataset.id,+el.dataset.b,+el.dataset.i); render(); break;
+    case 'spill': toggleItem(ui.date,el.dataset.id,+el.dataset.b,+el.dataset.i); render(); openPicker(+el.dataset.i,true); break;
+    case 'step': { const id=el.dataset.id, v=Math.max(1,Math.max(1,getVal(ui.date,id))+(+el.dataset.d)); setVal(ui.date,id,v); save(); render(); openPicker(+el.dataset.i,true); break; }
+    case 'selkind': { document.querySelectorAll('#f-kind button').forEach(b=>b.classList.toggle('sel',b===el));
+      $('#f-check').classList.toggle('hidden',el.dataset.k!=='check'); $('#f-counthint').classList.toggle('hidden',el.dataset.k!=='count'); break; }
+    case 'selitems': document.querySelectorAll('#f-items button').forEach(b=>b.classList.toggle('sel',b===el)); break;
+    case 'selslot': document.querySelectorAll('#f-slot button, #f-slotoff').forEach(b=>b.classList.toggle('sel',b===el)); break;
     case 'goday': ui.date=el.dataset.k; ui.tab='day'; render(true); break;
     case 'close': closeSheet(); break;
 
@@ -545,8 +660,17 @@ document.addEventListener('click',e=>{
       if(!sel){toast('Pick a category.'); return}
       const id=el.dataset.id;
       if(db.acts.some(a=>a.id!==id && a.name.toLowerCase()===name.toLowerCase())){toast('An activity with this name already exists.'); return}
-      if(id){const a=actById(id); a.name=name; a.cat=sel.dataset.id}
-      else db.acts.push({id:uid(),name,cat:sel.dataset.id});
+      const kind=(document.querySelector('#f-kind .sel')||{dataset:{k:'simple'}}).dataset.k;
+      let a=id?actById(id):null;
+      if(!a){a={id:uid()}; db.acts.push(a)}
+      a.name=name; a.cat=sel.dataset.id;
+      if(kind==='simple') delete a.kind; else a.kind=kind;
+      if(kind==='check'){
+        a.items=+(document.querySelector('#f-items .sel')||{dataset:{n:3}}).dataset.n;
+        const s=(document.querySelector('#f-slot .sel')||{dataset:{s:''}}).dataset.s;
+        if(s===''){ a.slot=null; delete a.since }
+        else { a.slot=+s; if(!a.since) a.since=todayKey(); }
+      } else { delete a.items; a.slot=null; delete a.since; }
       save(); closeSheet(); render(); break;
     }
     case 'delact': {
@@ -554,6 +678,7 @@ document.addEventListener('click',e=>{
       const msg=n?`"${a.name}" is logged on ${n} ${n===1?'day':'days'}. Deleting it also removes those entries from the calendar. Delete anyway?`:`Delete "${a.name}"?`;
       if(!confirm(msg)) return;
       db.acts=db.acts.filter(x=>x.id!==id); db.rank=db.rank.filter(x=>x!==id);
+      for(const key of Object.keys(db.vals)) if(key.endsWith('|'+id)) delete db.vals[key];
       for(const k of Object.keys(db.days)){const c=db.days[k].map(x=>x===id?null:x); if(c.some(Boolean)) db.days[k]=c; else delete db.days[k];}
       save(); closeSheet(); render(); toast('Deleted'); break;
     }
@@ -599,6 +724,7 @@ $('#importFile').addEventListener('change',e=>{
 
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape') closeSheet();
+  if((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('cl')){ e.preventDefault(); openPicker(+e.target.dataset.i); }
   if(e.key==='Enter' && sheetEl && e.target.id==='f-name'){const b=sheetEl.querySelector('[data-act="saveact"],[data-act="savecat"]'); b&&b.click()}
   if(!sheetEl && ui.tab==='day' && e.target.tagName!=='INPUT'){
     if(e.key==='ArrowLeft'){ui.date=keyOf(addDays(parseKey(ui.date),-1)); render()}
