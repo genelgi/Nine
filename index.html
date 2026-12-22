@@ -204,16 +204,23 @@ const PALETTE = ['#4C8DFF','#FF8A3D','#A57BFF','#FF5FA8','#3CCF7A','#FFD23F','#F
 
 function defaults(){
   const cats = [
-    ['must','must','#4C8DFF'],['sports','sports','#FF8A3D'],['self','self improvement','#A57BFF'],
-    ['music','music','#FF5FA8'],['survival','survival','#3CCF7A'],['social','social','#FFD23F'],['habit','habit','#FF4D4D']
+    ['must','must','#6E717B'],['sports','sports','#FF8A3D'],['self','self improvement','#A57BFF'],
+    ['music','music','#FF5FA8'],['survival','survival','#3CCF7A'],['social','social','#FFD23F'],
+    ['game','game','#2EC4C4'],['haram','haram','#FF4D4D']
   ].map(([id,name,color])=>({id,name,color}));
+  const t=new Date(), p2=n=>String(n).padStart(2,'0');
+  const since=`${t.getFullYear()}-${p2(t.getMonth()+1)}-${p2(t.getDate())}`;
   const acts = [
-    ['Work','must'],['Gym','sports'],['Boxing','sports'],['Typing','self'],['Language','self'],
-    ['Drums','music'],['Board','music'],['Fishing','survival'],['Camping','survival'],
-    ['Concert','social'],['Family','social'],['Friends','social'],['Chores','must'],
-    ['Alcohol','habit'],['Masturbation','habit']
-  ].map(([name,cat])=>({id:uid(),name,cat}));
-  return {v:1,cats,acts,days:{},rank:[]};
+    ['Work','must'],['Meds','must',{kind:'check',items:3,slot:2,since}],['Chores','must'],['Cleaning','must'],['Road','must'],
+    ['Gym','sports'],['Running','sports'],['Boxing','sports'],
+    ['Typing','self'],
+    ['Drums','music'],
+    ['Fishing','survival'],
+    ['Friends','social'],['Family','social'],['Concert','social'],['Walk','social'],
+    ['Pool','game'],
+    ['Alcohol','haram',{kind:'count'}],['M','haram']
+  ].map(([name,cat,x])=>Object.assign({id:uid(),name,cat},x||{}));
+  return {v:1,cats,acts,days:{},rank:[],vals:{}};
 }
 function uid(){return Math.random().toString(36).slice(2,10)}
 function load(){
